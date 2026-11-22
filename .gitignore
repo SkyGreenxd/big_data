@@ -4,4 +4,4 @@
 /bin/
 internal/pr1/myhdfscli
 internal/pr2/data/
-internal/pr2/runs/
+__pycache__/

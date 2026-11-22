@@ -1,12 +1,10 @@
 package pr1
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path"
 	"path/filepath"
 	"sort"
@@ -57,7 +55,6 @@ var commands = []commandSpec{
 	{"quit", 0, false},
 }
 
-// Run starts the WebHDFS shell and returns a process exit code.
 func Run(args []string, in io.Reader, out, errOut io.Writer) int {
 	if len(args) != 3 {
 		fmt.Fprintln(errOut, "Usage: pr1 <server> <port> <user>")
@@ -78,36 +75,25 @@ func Run(args []string, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "error:", err)
 		return 1
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	s := shell{client: client, hdfsDir: "/", localDir: localDir, in: in, out: out, errOut: errOut}
-	if err := s.run(ctx); err != nil {
-		if errors.Is(err, context.Canceled) {
-			fmt.Fprintln(errOut, "interrupted")
-			return 130
-		}
+	if err := s.run(); err != nil {
 		fmt.Fprintln(errOut, "error:", err)
 		return 1
 	}
 	return 0
 }
 
-func (s *shell) run(ctx context.Context) error {
-	s.client = s.client.WithContext(ctx)
+func (s *shell) run() error {
 	fmt.Fprintln(s.out, "WebHDFS client. Type 'help' for commands, 'exit' to quit.")
 	var history []string
 	readLine := newLineReader(s.in, s.out)
 	defer readLine.close()
 	for {
 		printcli := fmt.Sprintf("hdfs:%s local:%s> ", s.hdfsDir, s.localDir)
-		line, err := readLine.readContext(ctx, printcli, history)
+		line, err := readLine.read(printcli, history)
 		if errors.Is(err, io.EOF) {
 			fmt.Fprintln(s.out)
 			return nil
-		}
-		if errors.Is(err, errCommandTooLong) {
-			fmt.Fprintln(s.errOut, "error:", err)
-			continue
 		}
 		if err != nil {
 			return err
@@ -133,11 +119,7 @@ func (s *shell) run(ctx context.Context) error {
 		if args[0] == "exit" || args[0] == "quit" {
 			return nil
 		}
-		err = s.execute(args)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil {
+		if err := s.execute(args); err != nil {
 			fmt.Fprintln(s.errOut, "error:", err)
 		}
 	}
@@ -156,9 +138,9 @@ func (s *shell) execute(args []string) error {
 	case "mkdir":
 		return s.client.Mkdir(path.Join(s.hdfsDir, args[1]))
 	case "lmkdir":
-		return os.Mkdir(filepath.Join(s.localDir, args[1]), 0o755) // x is required to access directory contents.
+		return os.Mkdir(filepath.Join(s.localDir, args[1]), 0o755)
 	case "put":
-		file, err := openRegularFile(filepath.Join(s.localDir, args[1]))
+		file, err := os.Open(filepath.Join(s.localDir, args[1]))
 		if err != nil {
 			return err
 		}
@@ -167,7 +149,7 @@ func (s *shell) execute(args []string) error {
 	case "get":
 		return s.download(args[1])
 	case "append":
-		file, err := openRegularFile(filepath.Join(s.localDir, args[1]))
+		file, err := os.Open(filepath.Join(s.localDir, args[1]))
 		if err != nil {
 			return err
 		}
@@ -213,23 +195,6 @@ func (s *shell) execute(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q; type 'help'", args[0])
 	}
-}
-
-func openRegularFile(name string) (*os.File, error) {
-	file, err := os.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	info, err := file.Stat()
-	if err != nil {
-		file.Close()
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		file.Close()
-		return nil, fmt.Errorf("%q is not a regular file", name)
-	}
-	return file, nil
 }
 
 func (s *shell) appendLocal(sourceName, targetName string) error {

@@ -26,6 +26,9 @@ x-hadoop-env: &hadoop-env
   YARN-SITE.XML_yarn.scheduler.maximum-allocation-mb: "4096"
   YARN-SITE.XML_yarn.nodemanager.pmem-check-enabled: "false"
   YARN-SITE.XML_yarn.nodemanager.vmem-check-enabled: "false"
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.queues: default
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.default.capacity: "100"
+  CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.root.default.maximum-capacity: "100"
   CAPACITY-SCHEDULER.XML_yarn.scheduler.capacity.maximum-am-resource-percent: "0.5"
 
 x-hadoop: &hadoop
@@ -38,6 +41,11 @@ services:
     <<: *hadoop
     hostname: namenode
     command: ["hdfs", "namenode"]
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfsadmin -report | grep 'Live datanodes (1)' && hdfs dfsadmin -safemode get | grep 'Safe mode is OFF'"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
     environment:
       <<: *hadoop-env
       ENSURE_NAMENODE_DIR: /data/name/current
@@ -69,6 +77,11 @@ services:
     <<: *hadoop
     hostname: resourcemanager
     command: ["yarn", "resourcemanager"]
+    healthcheck:
+      test: ["CMD-SHELL", "yarn node -list | grep RUNNING"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
     depends_on: [namenode]
     environment:
       <<: *hadoop-env
@@ -77,7 +90,6 @@ services:
       - "127.0.0.1:8088:8088"
     volumes:
       - ../../bin:/work/bin:ro
-      - ./scripts:/work/scripts:ro
 
   nodemanager:
     <<: *hadoop

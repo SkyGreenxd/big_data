@@ -1,7 +1,6 @@
 package webhdfs
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 )
 
 type Client struct {
-	ctx         context.Context
 	baseURL     string
 	user        string
 	http        *http.Client
@@ -67,19 +65,9 @@ func NewWithBaseURL(baseURL, user string, client *http.Client) (*Client, error) 
 		transport.ResponseHeaderTimeout = 30 * time.Second
 		client = &http.Client{Transport: transport}
 	}
-	return &Client{ctx: context.Background(), baseURL: strings.TrimRight(baseURL, "/"), user: user, http: client}, nil
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), user: user, http: client}, nil
 }
 
-// WithContext returns a copy that uses ctx for all requests, including redirects
-// and transfers to DataNodes. The original client is unchanged.
-func (c *Client) WithContext(ctx context.Context) *Client {
-	copy := *c
-	copy.ctx = ctx
-	return &copy
-}
-
-// NewWithEndpoints supports a single DataNode behind a Docker port mapping.
-// An empty dataNodeURL preserves the addresses advertised by HDFS.
 func NewWithEndpoints(baseURL, dataNodeURL, user string) (*Client, error) {
 	c, err := NewWithBaseURL(baseURL, user, nil)
 	if err != nil {
@@ -137,7 +125,6 @@ func (c *Client) Append(hdfsPath string, src io.Reader) error {
 	return c.redirectedUpload(http.MethodPost, hdfsPath, "APPEND", nil, src)
 }
 
-// OpenReader streams a file from HDFS. The caller must close the returned body.
 func (c *Client) OpenReader(hdfsPath string) (io.ReadCloser, error) {
 	resp, err := c.request(http.MethodGet, hdfsPath, "OPEN", nil, nil, true)
 	if err != nil {
@@ -229,7 +216,7 @@ func (c *Client) redirectedUpload(method, hdfsPath, op string, query url.Values,
 		return fmt.Errorf("%s: redirect has no Location header", op)
 	}
 
-	req, err := http.NewRequestWithContext(c.ctx, method, location, src)
+	req, err := http.NewRequest(method, location, struct{ io.Reader }{src})
 	if err != nil {
 		return fmt.Errorf("build data-node request: %w", err)
 	}
@@ -261,7 +248,7 @@ func (c *Client) request(method, hdfsPath, op string, query url.Values, body io.
 		}
 	}
 	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(c.ctx, method, u.String(), body)
+	req, err := http.NewRequest(method, u.String(), body)
 	if err != nil {
 		return nil, err
 	}

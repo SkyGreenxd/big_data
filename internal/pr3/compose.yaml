@@ -1,0 +1,12 @@
+name: simple-pr3
+services:
+  lab:
+    build: .
+    image: simple-pr3
+    environment:
+      HADOOP_HEAPSIZE: "256"
+    mem_limit: 3g
+    cpus: 3
+    volumes:
+      - .:/work
+      - ../../bin:/work/bin:ro

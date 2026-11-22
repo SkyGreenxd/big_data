@@ -15,15 +15,6 @@ import (
 )
 
 func flags(name string) *flag.FlagSet { return flag.NewFlagSet(name, flag.ContinueOnError) }
-func parsed(f *flag.FlagSet, args []string) error {
-	if err := f.Parse(args); err != nil {
-		return err
-	}
-	if f.NArg() != 0 {
-		return fmt.Errorf("unexpected arguments: %s", strings.Join(f.Args(), " "))
-	}
-	return nil
-}
 
 type hdfsFlags struct{ endpoint, user, dataNode *string }
 
@@ -34,7 +25,6 @@ func (h hdfsFlags) client() (*webhdfs.Client, error) {
 	return webhdfs.NewWithEndpoints(*h.endpoint, *h.dataNode, *h.user)
 }
 
-// Run executes a command using the supplied input and output streams.
 func Run(args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: pr2 <generate|upload|map|reduce|recommend|compare> [flags]")
@@ -42,14 +32,21 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	switch args[0] {
 	case "map", "reduce":
 		f := flags(args[0])
-		algorithm := f.String("algorithm", AlgorithmPairs, "pairs or stripes")
-		if err := parsed(f, args[1:]); err != nil {
+		algorithm := f.String("algorithm", "pairs", "pairs or stripes")
+		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
-		if args[0] == "map" {
-			return Map(*algorithm, in, out)
+		switch args[0] + "-" + *algorithm {
+		case "map-pairs":
+			return MapPairs(in, out)
+		case "reduce-pairs":
+			return ReducePairs(in, out)
+		case "map-stripes":
+			return MapStripes(in, out)
+		case "reduce-stripes":
+			return ReduceStripes(in, out)
 		}
-		return Reduce(*algorithm, in, out)
+		return fmt.Errorf("unknown algorithm %q", *algorithm)
 	case "generate":
 		f := flags("generate")
 		c := GeneratorConfig{}
@@ -58,34 +55,28 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		f.IntVar(&c.MinItems, "min-items", 1, "minimum basket size")
 		f.IntVar(&c.MaxItems, "max-items", 8, "maximum basket size")
 		f.Int64Var(&c.Seed, "seed", 42, "random seed")
-		dir := f.String("out", "data", "local output directory (files must not exist)")
-		if err := parsed(f, args[1:]); err != nil {
-			return err
-		}
-		if err := c.Validate(); err != nil {
+		dir := f.String("out", "data", "local output directory")
+		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if err := os.MkdirAll(*dir, 0755); err != nil {
 			return err
 		}
-		catalogPath := filepath.Join(*dir, "catalog.json")
-		ordersPath := filepath.Join(*dir, "orders.jsonl")
-		catalog, err := os.OpenFile(catalogPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		catalogPath := filepath.Join(*dir, "catalog.tsv")
+		ordersPath := filepath.Join(*dir, "orders.txt")
+		catalog, err := os.Create(catalogPath)
 		if err != nil {
 			return err
 		}
-		orders, err := os.OpenFile(ordersPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		orders, err := os.Create(ordersPath)
 		if err != nil {
 			catalog.Close()
-			os.Remove(catalogPath)
 			return err
 		}
 		generateErr := Generate(c, catalog, orders)
 		catalogErr := catalog.Close()
 		ordersErr := orders.Close()
 		if err := errors.Join(generateErr, catalogErr, ordersErr); err != nil {
-			os.Remove(catalogPath)
-			os.Remove(ordersPath)
 			return err
 		}
 		_, err = fmt.Fprintf(out, "Generated %d orders and %d products in %s\n", c.Orders, c.Products, *dir)
@@ -94,8 +85,8 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		f := flags("upload")
 		h := hdfsOptions(f)
 		src := f.String("src", "data", "local data directory")
-		dst := f.String("dst", "/shop/input", "HDFS input directory (files are overwritten)")
-		if err := parsed(f, args[1:]); err != nil {
+		dst := f.String("dst", "/shop/pr2/input", "HDFS input directory (files are overwritten)")
+		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		client, err := h.client()
@@ -105,7 +96,9 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		if err := client.Mkdir(*dst); err != nil {
 			return err
 		}
-		for _, name := range []string{"catalog.json", "orders.jsonl"} {
+		names := []string{"catalog.tsv", "orders.txt"}
+		for i := 0; i < len(names); i++ {
+			name := names[i]
 			file, err := os.Open(filepath.Join(*src, name))
 			if err != nil {
 				return err
@@ -121,15 +114,12 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	case "recommend":
 		f := flags("recommend")
 		h := hdfsOptions(f)
-		algorithm := f.String("algorithm", AlgorithmPairs, "pairs or stripes")
-		resultDir := f.String("results", "/shop/results/pairs", "HDFS result directory")
-		catalogPath := f.String("catalog", "/shop/input/catalog.json", "HDFS catalog path")
+		algorithm := f.String("algorithm", "pairs", "pairs or stripes")
+		resultDir := f.String("results", "/shop/pr2/pairs", "HDFS result directory")
+		catalogPath := f.String("catalog", "/shop/pr2/input/catalog.tsv", "HDFS catalog path")
 		name := f.String("product", "", "product name; reads one line from stdin if omitted")
 		limit := f.Int("limit", 10, "maximum recommendations")
-		if err := parsed(f, args[1:]); err != nil {
-			return err
-		}
-		if err := CheckAlgorithm(*algorithm); err != nil {
+		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		if *name == "" {
@@ -163,7 +153,8 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 			_, err = fmt.Fprintln(out, "Совместные покупки не найдены.")
 			return err
 		}
-		for i, r := range result {
+		for i := 0; i < len(result); i++ {
+			r := result[i]
 			if _, err := fmt.Fprintf(out, "%d. %s\t%d\n", i+1, r.Product.Name, r.Count); err != nil {
 				return err
 			}
@@ -172,9 +163,9 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	case "compare":
 		f := flags("compare")
 		h := hdfsOptions(f)
-		pairs := f.String("pairs", "/shop/results/pairs", "HDFS pairs output")
-		stripes := f.String("stripes", "/shop/results/stripes", "HDFS stripes output")
-		if err := parsed(f, args[1:]); err != nil {
+		pairs := f.String("pairs", "/shop/pr2/pairs", "HDFS pairs output")
+		stripes := f.String("stripes", "/shop/pr2/stripes", "HDFS stripes output")
+		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
 		client, err := h.client()
@@ -185,7 +176,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(out, "Pairs and Stripes agree: %d directed pairs\n", total)
+		_, err = fmt.Fprintf(out, "Pairs and Stripes agree: %d pairs\n", total)
 		return err
 	default:
 		return fmt.Errorf("unknown command %q", args[0])

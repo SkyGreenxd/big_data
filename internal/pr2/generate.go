@@ -1,15 +1,17 @@
 package pr2
 
 import (
-	"encoding/json"
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
+	"strings"
 )
 
 type Product struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID   string
+	Name string
 }
 
 type GeneratorConfig struct {
@@ -20,7 +22,6 @@ type GeneratorConfig struct {
 	Seed     int64
 }
 
-// Names are grouped in fives to make correlated baskets visible in recommendations.
 var names = []string{
 	"Кофе", "Молоко", "Сахар", "Печенье", "Шоколад",
 	"Макароны", "Томатный соус", "Сыр", "Оливковое масло", "Базилик",
@@ -32,18 +33,20 @@ var names = []string{
 
 func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 	products := make([]Product, c.Products)
-	for i := range products {
+	for i := 0; i < len(products); i++ {
 		name := fmt.Sprintf("Товар %06d", i+1)
 		if i < len(names) {
 			name = names[i]
 		}
 		products[i] = Product{ID: fmt.Sprintf("p%06d", i+1), Name: name}
 	}
-	if err := json.NewEncoder(catalogOut).Encode(products); err != nil {
-		return err
+	catalog := bufio.NewWriter(catalogOut)
+	orders := bufio.NewWriter(ordersOut)
+	for i := 0; i < len(products); i++ {
+		product := products[i]
+		fmt.Fprintf(catalog, "%s\t%s\n", product.ID, product.Name)
 	}
 	rng := rand.New(rand.NewSource(c.Seed))
-	enc := json.NewEncoder(ordersOut)
 	for n := 0; n < c.Orders; n++ {
 		size := c.MinItems + rng.Intn(c.MaxItems-c.MinItems+1)
 		anchor := rng.Intn(c.Products)
@@ -52,12 +55,11 @@ func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 		if groupEnd > c.Products {
 			groupEnd = c.Products
 		}
-		chosen := map[int]bool{anchor: true}
 		ids := []string{products[anchor].ID}
-		// Finite candidate lists avoid rejection loops when a basket is nearly full.
+
 		group := make([]int, 0, 5)
 		rest := make([]int, 0, c.Products)
-		for i := range products {
+		for i := 0; i < len(products); i++ {
 			if i == anchor {
 				continue
 			}
@@ -76,14 +78,9 @@ func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 			}
 			index := (*pool)[len(*pool)-1]
 			*pool = (*pool)[:len(*pool)-1]
-			if !chosen[index] {
-				chosen[index] = true
-				ids = append(ids, products[index].ID)
-			}
+			ids = append(ids, products[index].ID)
 		}
-		if err := enc.Encode(Order{ID: int64(n + 1), Products: ids}); err != nil {
-			return err
-		}
+		fmt.Fprintln(orders, strings.Join(ids, " "))
 	}
-	return nil
+	return errors.Join(catalog.Flush(), orders.Flush())
 }

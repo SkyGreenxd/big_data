@@ -2,7 +2,6 @@ package pr1
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,8 +9,6 @@ import (
 	"os/exec"
 	"strings"
 )
-
-var errCommandTooLong = fmt.Errorf("command exceeds %d bytes", commandLimit)
 
 type lineReader struct {
 	in      *bufio.Reader
@@ -34,12 +31,12 @@ func newLineReader(in io.Reader, out io.Writer) *lineReader {
 		return r
 	}
 	cmd = exec.Command(
-		"stty",     // Настроить терминал
-		"-echo",    // Не показывать ввод автоматически
-		"-icanon",  // Читать клавиши без ожидания Enter
-		"isig",     // Ctrl-C sends SIGINT even during a network request.
-		"min", "1", // Ждать хотя бы один байт
-		"time", "0", // Не использовать таймер ожидания
+		"stty",
+		"-echo",
+		"-icanon",
+		"-isig",
+		"min", "1",
+		"time", "0",
 	)
 	cmd.Stdin = file
 	if err := cmd.Run(); err != nil {
@@ -60,30 +57,6 @@ func (r *lineReader) close() {
 	_ = cmd.Run()
 }
 
-func (r *lineReader) readContext(ctx context.Context, prompt string, history []string) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	type result struct {
-		line string
-		err  error
-	}
-	done := make(chan result, 1)
-	go func() {
-		line, err := r.read(prompt, history)
-		done <- result{line, err}
-	}()
-	select {
-	case <-ctx.Done():
-		return "", ctx.Err()
-	case got := <-done:
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		return got.line, got.err
-	}
-}
-
 func (r *lineReader) read(prompt string, history []string) (string, error) {
 	fmt.Fprint(r.out, prompt)
 	if !r.modeRaw {
@@ -98,10 +71,9 @@ func (r *lineReader) read(prompt string, history []string) (string, error) {
 
 func (r *lineReader) readKeys(prompt string, history []string) (string, error) {
 	var line, draft string
-	tooLong := false
 	position := len(history)
 	redraw := func() {
-		fmt.Fprintf(r.out, "\r\x1b[2K%s%s", prompt, line) // to-start, clear, print
+		fmt.Fprintf(r.out, "\r\x1b[2K%s%s", prompt, line)
 	}
 	for {
 		key, _, err := r.in.ReadRune()
@@ -111,19 +83,16 @@ func (r *lineReader) readKeys(prompt string, history []string) (string, error) {
 		switch key {
 		case '\r', '\n':
 			fmt.Fprintln(r.out)
-			if tooLong {
-				return "", errCommandTooLong
-			}
 			return line, nil
-		case 3: // Ctrl-C
+		case 3:
 			return "", io.EOF
-		case 127, '\b': // del last rune
+		case 127, '\b':
 			if line != "" {
 				runes := []rune(line)
 				line = string(runes[:len(runes)-1])
 				redraw()
 			}
-		case 27: // escape for -> <-
+		case 27:
 			next, _, err := r.in.ReadRune()
 			if err != nil {
 				return "", err
@@ -136,7 +105,7 @@ func (r *lineReader) readKeys(prompt string, history []string) (string, error) {
 				return "", err
 			}
 			switch arrow {
-			case 'A': // up
+			case 'A':
 				if position > 0 {
 					if position == len(history) {
 						draft = line
@@ -145,7 +114,7 @@ func (r *lineReader) readKeys(prompt string, history []string) (string, error) {
 					line = history[position]
 					redraw()
 				}
-			case 'B': // down
+			case 'B':
 				if position < len(history) {
 					position++
 					if position == len(history) {
@@ -157,11 +126,7 @@ func (r *lineReader) readKeys(prompt string, history []string) (string, error) {
 				}
 			}
 		default:
-			if key >= ' ' {
-				if len(line)+len(string(key)) > commandLimit {
-					tooLong = true
-					continue
-				}
+			if key >= ' ' && len(line)+len(string(key)) <= commandLimit {
 				line += string(key)
 				fmt.Fprint(r.out, string(key))
 			}

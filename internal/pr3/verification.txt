@@ -1,0 +1,7 @@
+2026-11-22
+After moving to cmd/pr3 + internal/pr3 and sharing pkg/stream:
+make pr3: exit 0
+Hive, Pig, Go Hadoop Streaming: all five queries agree
+q1: 4 rows; q2: 4 rows; q3: 10 rows; q4: 3 rows; q5: 5 rows
+Runtime: HDFS + Hadoop LocalJobRunner, Hive 2.3.9, Pig 0.17.0
+Local pipeline also matches previously verified expected TSV files.
