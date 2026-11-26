@@ -10,14 +10,17 @@ import (
 	"strings"
 )
 
-func writeStripe(w io.Writer, key string, stripe map[string]int64) {
+// writeStripe leaves write errors in w for the caller to collect with Flush.
+func writeStripe(w *bufio.Writer, key string, stripe map[string]int64) {
 	ids := slices.Sorted(maps.Keys(stripe))
-	fmt.Fprintf(w, "%s\t", key)
+	_, _ = fmt.Fprintf(w, "%s\t", key)
+
 	for i := 0; i < len(ids); i++ {
 		id := ids[i]
-		fmt.Fprintf(w, "%s:%d ", id, stripe[id])
+		_, _ = fmt.Fprintf(w, "%s:%d ", id, stripe[id])
 	}
-	fmt.Fprintln(w)
+
+	_, _ = fmt.Fprintln(w)
 }
 
 func MapStripes(in io.Reader, out io.Writer) error {
@@ -29,14 +32,17 @@ func MapStripes(in io.Reader, out io.Writer) error {
 			for j := i + 1; j < len(items); j++ {
 				stripe[items[j]] = 1
 			}
+
 			writeStripe(w, items[i], stripe)
 		}
 	})
+
 	return errors.Join(err, w.Flush())
 }
 
 func ReduceStripes(in io.Reader, out io.Writer) error {
 	w := bufio.NewWriter(out)
+
 	var current string
 
 	totals := make(map[string]int64)

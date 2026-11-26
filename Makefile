@@ -1,3 +1,7 @@
+GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT_DIR := .bin/golangci-lint/$(GOLANGCI_LINT_VERSION)
+GOLANGCI_LINT := $(GOLANGCI_LINT_DIR)/golangci-lint
+
 .PHONY: build build-pr1 build-pr2 linux up up-pr1 pr1 pr2
 
 build: build-pr1 build-pr2 build-pr3 build-pr4
@@ -63,3 +67,18 @@ build-pr3:
 build-pr4:
 	mkdir -p bin
 	go build -o bin/pr4 ./cmd/pr4
+
+.PHONY: lint fmt
+
+lint: $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) run ./...
+
+fmt: $(GOLANGCI_LINT)
+	$(GOLANGCI_LINT) fmt ./...
+
+$(GOLANGCI_LINT):
+	@set -eu; \
+	installer=$$(mktemp); \
+	trap 'rm -f "$$installer"' EXIT; \
+	curl -fsSL https://golangci-lint.run/install.sh -o "$$installer"; \
+	sh "$$installer" -b "$(GOLANGCI_LINT_DIR)" "$(GOLANGCI_LINT_VERSION)"

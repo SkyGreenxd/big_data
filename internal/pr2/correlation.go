@@ -15,12 +15,14 @@ func Lines(in io.Reader, consume func(string)) error {
 
 func number(s string) int64 {
 	n, _ := strconv.ParseInt(s, 10, 64)
+
 	return n
 }
 
 func items(line string) []string {
 	ids := strings.Fields(line)
 	sort.Strings(ids)
+
 	n := 0
 	for i := 0; i < len(ids); i++ {
 		if n == 0 || ids[i] != ids[n-1] {
@@ -28,5 +30,6 @@ func items(line string) []string {
 			n++
 		}
 	}
+
 	return ids[:n]
 }

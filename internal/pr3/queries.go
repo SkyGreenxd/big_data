@@ -11,7 +11,12 @@ import (
 	"github.com/SkyGreenxd/bigdata/pkg/stream"
 )
 
-func num(s string) int64  { n, _ := strconv.ParseInt(s, 10, 64); return n }
+func num(s string) int64 {
+	n, _ := strconv.ParseInt(s, 10, 64)
+
+	return n
+}
+
 func text(n int64) string { return strconv.FormatInt(n, 10) }
 
 func mapper(stage, source string, f []string, emit func(...string)) {
@@ -55,6 +60,7 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 			a += num(rows[i][1])
 			b += num(rows[i][2])
 		}
+
 		if stage == "city-category" {
 			emit(strings.ReplaceAll(key, ",", "\t"), text(a), text(b))
 		} else {
@@ -62,19 +68,23 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 		}
 	case "customers", "products", "city":
 		var dimension []string
+
 		for i := 0; i < len(rows); i++ {
 			if rows[i][1] != "S" {
 				dimension = rows[i]
 			}
 		}
+
 		if dimension == nil {
 			return
 		}
+
 		for i := 0; i < len(rows); i++ {
 			f := rows[i]
 			if f[1] != "S" {
 				continue
 			}
+
 			switch stage {
 			case "customers":
 				emit(f[2], key, dimension[2], dimension[3], f[3], f[4])
@@ -89,21 +99,27 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 
 func Run(args []string, in io.Reader, out io.Writer) error {
 	mode, stage := args[0], args[1]
+
 	source := os.Getenv("mapreduce_map_input_file")
 	if source == "" {
 		source = os.Getenv("map_input_file")
 	}
+
 	if len(args) > 2 {
 		source = args[2]
 	}
+
 	if strings.Contains(source, "customers") {
 		source = "customers"
 	}
+
 	if strings.Contains(source, "products") {
 		source = "products"
 	}
+
 	w := bufio.NewWriter(out)
 	emit := stream.Emitter(w)
+
 	var err error
 	if mode == "map" {
 		err = stream.Rows(in, func(f []string) { mapper(stage, source, f, emit) })
@@ -112,5 +128,6 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 	} else {
 		err = stream.Groups(in, func(key string, rows [][]string) { reducer(stage, key, rows, emit) })
 	}
+
 	return errors.Join(err, w.Flush())
 }

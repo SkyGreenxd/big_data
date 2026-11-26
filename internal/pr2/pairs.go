@@ -14,25 +14,30 @@ func MapPairs(in io.Reader, out io.Writer) error {
 		items := items(line)
 		for i := 0; i < len(items); i++ {
 			for j := i + 1; j < len(items); j++ {
-				fmt.Fprintf(w, "%s,%s\t1\n", items[i], items[j])
+				_, _ = fmt.Fprintf(w, "%s,%s\t1\n", items[i], items[j])
 			}
 		}
 	})
 
+	// Flush also reports any earlier buffered write error.
 	return errors.Join(err, w.Flush())
 }
 
 func ReducePairs(in io.Reader, out io.Writer) error {
 	w := bufio.NewWriter(out)
-	var current string
-	var total int64
+
+	var (
+		current string
+		total   int64
+	)
 
 	err := Lines(in, func(line string) {
 		key, count, _ := strings.Cut(line, "\t")
 		if key != current {
 			if current != "" {
-				fmt.Fprintf(w, "%s\t%d\n", current, total)
+				_, _ = fmt.Fprintf(w, "%s\t%d\n", current, total)
 			}
+
 			current, total = key, 0
 		}
 
@@ -40,7 +45,8 @@ func ReducePairs(in io.Reader, out io.Writer) error {
 	})
 
 	if current != "" {
-		fmt.Fprintf(w, "%s\t%d\n", current, total)
+		_, _ = fmt.Fprintf(w, "%s\t%d\n", current, total)
 	}
+	// Flush also reports any earlier buffered write error.
 	return errors.Join(err, w.Flush())
 }
