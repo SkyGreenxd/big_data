@@ -35,8 +35,7 @@ func WalkResults(fs *webhdfs.Client, dir, algorithm string, consume func(string,
 		return err
 	}
 
-	for i := 0; i < len(files); i++ {
-		file := files[i]
+	for _, file := range files {
 		if !strings.HasPrefix(file.PathSuffix, "part-") {
 			continue
 		}
@@ -53,8 +52,8 @@ func WalkResults(fs *webhdfs.Client, dir, algorithm string, consume func(string,
 				consume(a, b, number(value))
 			} else {
 				entries := strings.Fields(value)
-				for i := 0; i < len(entries); i++ {
-					b, count, _ := strings.Cut(entries[i], ":")
+				for _, entry := range entries {
+					b, count, _ := strings.Cut(entry, ":")
 					consume(key, b, number(count))
 				}
 			}
@@ -70,8 +69,7 @@ func WalkResults(fs *webhdfs.Client, dir, algorithm string, consume func(string,
 func Recommend(fs *webhdfs.Client, dir, algorithm string, products []Product, name string, limit int) ([]Recommendation, error) {
 	var target string
 
-	for i := 0; i < len(products); i++ {
-		product := products[i]
+	for _, product := range products {
 		if strings.EqualFold(product.Name, strings.TrimSpace(name)) {
 			target = product.ID
 		}
@@ -92,8 +90,7 @@ func Recommend(fs *webhdfs.Client, dir, algorithm string, products []Product, na
 
 	var result []Recommendation
 
-	for i := 0; i < len(products); i++ {
-		product := products[i]
+	for _, product := range products {
 		if counts[product.ID] > 0 {
 			result = append(result, Recommendation{product, counts[product.ID]})
 		}
@@ -126,8 +123,7 @@ func Compare(fs *webhdfs.Client, pairsDir, stripesDir string) (int, error) {
 	}
 
 	keys := slices.Sorted(maps.Keys(pairs))
-	for i := 0; i < len(keys); i++ {
-		pair := keys[i]
+	for _, pair := range keys {
 		if pairs[pair] != 0 {
 			return 0, fmt.Errorf("different counts for %s", pair)
 		}

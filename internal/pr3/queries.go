@@ -84,9 +84,9 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 	switch stage {
 	case "stats", "category", "city-category":
 		var a, b int64
-		for i := range len(rows) {
-			a += num(rows[i][1])
-			b += num(rows[i][2])
+		for _, row := range rows {
+			a += num(row[1])
+			b += num(row[2])
 		}
 
 		if stage == "city-category" {
@@ -96,9 +96,10 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 		}
 	case "customers", "products", "city":
 		var dimension []string
-		for i := range len(rows) {
-			if rows[i][1] != "purchase" {
-				dimension = rows[i]
+
+		for _, row := range rows {
+			if row[1] != "purchase" {
+				dimension = row
 			}
 		}
 
@@ -106,8 +107,7 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 			return
 		}
 
-		for i := range len(rows) {
-			f := rows[i]
+		for _, f := range rows {
 			if f[1] != "purchase" {
 				continue
 			}

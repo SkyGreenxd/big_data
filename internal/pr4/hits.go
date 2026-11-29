@@ -22,21 +22,24 @@ func num(s string) float64 {
 func value(n float64) string { return strconv.FormatFloat(n, 'g', 17, 64) }
 
 func mapScores(stage string, f []string, emit func(...string)) {
+	// V carries both scores and keeps vertices with no edge contributions in the reduce input.
 	emit(f[0], "V", f[1], f[2])
 	neighbors := strings.Fields(f[3])
 	sort.Strings(neighbors)
 
-	for i := 0; i < len(neighbors); i++ {
-		if i > 0 && neighbors[i] == neighbors[i-1] {
+	for i, neighbor := range neighbors {
+		if i > 0 && neighbor == neighbors[i-1] {
 			continue
 		}
 
+		// In the hub pass, the list contains incoming neighbors from the authority pass.
 		score := f[2]
 		if stage == "hub" {
 			score = f[1]
 		}
 
-		emit(neighbors[i], "E", f[0], score)
+		// E is keyed by the recipient and carries the sender ID and its contribution.
+		emit(neighbor, "E", f[0], score)
 	}
 }
 
@@ -45,12 +48,12 @@ func reduceScores(stage, id string, rows [][]string, emit func(...string)) {
 
 	neighbors := []string{}
 
-	for i := 0; i < len(rows); i++ {
-		f := rows[i]
+	for _, f := range rows {
 		if f[1] == "V" {
 			authority, hub = num(f[2]), num(f[3])
 		} else {
 			total += num(f[3])
+			// Senders form the incoming list in the authority pass and the outgoing list in the hub pass.
 			neighbors = append(neighbors, f[2])
 		}
 	}
@@ -71,6 +74,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 
 	var normA, normH float64
 
+	// Hadoop distributes the two global norms in a local file for each normalize mapper.
 	if stage == "normalize" && mode == "map" {
 		data, err := os.ReadFile("norms.tsv")
 		if err != nil {

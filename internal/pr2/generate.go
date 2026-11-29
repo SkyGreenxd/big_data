@@ -33,7 +33,7 @@ var names = []string{
 
 func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 	products := make([]Product, c.Products)
-	for i := 0; i < len(products); i++ {
+	for i := range products {
 		name := fmt.Sprintf("Товар %06d", i+1)
 		if i < len(names) {
 			name = names[i]
@@ -45,13 +45,12 @@ func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 	catalog := bufio.NewWriter(catalogOut)
 	orders := bufio.NewWriter(ordersOut)
 
-	for i := 0; i < len(products); i++ {
-		product := products[i]
+	for _, product := range products {
 		_, _ = fmt.Fprintf(catalog, "%s\t%s\n", product.ID, product.Name)
 	}
 
 	rng := rand.New(rand.NewSource(c.Seed))
-	for n := 0; n < c.Orders; n++ {
+	for range c.Orders {
 		size := c.MinItems + rng.Intn(c.MaxItems-c.MinItems+1)
 		anchor := rng.Intn(c.Products)
 		groupStart := anchor / 5 * 5
@@ -66,7 +65,7 @@ func Generate(c GeneratorConfig, catalogOut, ordersOut io.Writer) error {
 		group := make([]int, 0, 5)
 		rest := make([]int, 0, c.Products)
 
-		for i := 0; i < len(products); i++ {
+		for i := range products {
 			if i == anchor {
 				continue
 			}

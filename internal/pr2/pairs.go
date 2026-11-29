@@ -12,9 +12,9 @@ func MapPairs(in io.Reader, out io.Writer) error {
 	w := bufio.NewWriter(out)
 	err := Lines(in, func(line string) {
 		items := items(line)
-		for i := 0; i < len(items); i++ {
-			for j := i + 1; j < len(items); j++ {
-				_, _ = fmt.Fprintf(w, "%s,%s\t1\n", items[i], items[j])
+		for i, first := range items {
+			for _, second := range items[i+1:] {
+				_, _ = fmt.Fprintf(w, "%s,%s\t1\n", first, second)
 			}
 		}
 	})

@@ -24,9 +24,9 @@ func items(line string) []string {
 	sort.Strings(ids)
 
 	n := 0
-	for i := 0; i < len(ids); i++ {
-		if n == 0 || ids[i] != ids[n-1] {
-			ids[n] = ids[i]
+	for _, id := range ids {
+		if n == 0 || id != ids[n-1] {
+			ids[n] = id
 			n++
 		}
 	}

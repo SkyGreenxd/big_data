@@ -15,8 +15,7 @@ func writeStripe(w *bufio.Writer, key string, stripe map[string]int64) {
 	ids := slices.Sorted(maps.Keys(stripe))
 	_, _ = fmt.Fprintf(w, "%s\t", key)
 
-	for i := 0; i < len(ids); i++ {
-		id := ids[i]
+	for _, id := range ids {
 		_, _ = fmt.Fprintf(w, "%s:%d ", id, stripe[id])
 	}
 
@@ -27,13 +26,17 @@ func MapStripes(in io.Reader, out io.Writer) error {
 	w := bufio.NewWriter(out)
 	err := Lines(in, func(line string) {
 		items := items(line)
-		for i := 0; i < len(items)-1; i++ {
+		if len(items) < 2 {
+			return
+		}
+
+		for i, item := range items[:len(items)-1] {
 			stripe := make(map[string]int64)
-			for j := i + 1; j < len(items); j++ {
-				stripe[items[j]] = 1
+			for _, neighbor := range items[i+1:] {
+				stripe[neighbor] = 1
 			}
 
-			writeStripe(w, items[i], stripe)
+			writeStripe(w, item, stripe)
 		}
 	})
 
@@ -58,8 +61,8 @@ func ReduceStripes(in io.Reader, out io.Writer) error {
 		}
 
 		entries := strings.Fields(value)
-		for i := 0; i < len(entries); i++ {
-			id, count, _ := strings.Cut(entries[i], ":")
+		for _, entry := range entries {
+			id, count, _ := strings.Cut(entry, ":")
 			totals[id] += number(count)
 		}
 	})

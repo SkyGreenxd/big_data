@@ -113,9 +113,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		}
 
 		names := []string{"catalog.tsv", "orders.txt"}
-		for i := 0; i < len(names); i++ {
-			name := names[i]
-
+		for _, name := range names {
 			file, err := os.Open(filepath.Join(*src, name))
 			if err != nil {
 				return err
@@ -186,8 +184,7 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 
-		for i := 0; i < len(result); i++ {
-			r := result[i]
+		for i, r := range result {
 			if _, err := fmt.Fprintf(out, "%d. %s\t%d\n", i+1, r.Product.Name, r.Count); err != nil {
 				return err
 			}
