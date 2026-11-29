@@ -5,3 +5,9 @@
 internal/pr1/myhdfscli
 internal/pr2/data/
 __pycache__/
+
+/internal/pr[34]/result/
+/internal/pr[34]/result.tsv
+/internal/pr[34]/metastore_db/
+/internal/pr[34]/derby.log
+/internal/pr[34]/pig_*.log
