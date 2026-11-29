@@ -84,7 +84,7 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 	switch stage {
 	case "stats", "category", "city-category":
 		var a, b int64
-		for i := 0; i < len(rows); i++ {
+		for i := range len(rows) {
 			a += num(rows[i][1])
 			b += num(rows[i][2])
 		}
@@ -96,8 +96,7 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 		}
 	case "customers", "products", "city":
 		var dimension []string
-
-		for i := 0; i < len(rows); i++ {
+		for i := range len(rows) {
 			if rows[i][1] != "purchase" {
 				dimension = rows[i]
 			}
@@ -107,7 +106,7 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 			return
 		}
 
-		for i := 0; i < len(rows); i++ {
+		for i := range len(rows) {
 			f := rows[i]
 			if f[1] != "purchase" {
 				continue
@@ -142,7 +141,32 @@ func reducer(stage, key string, rows [][]string, emit func(...string)) {
 
 func Run(args []string, in io.Reader, out io.Writer) error {
 	mode, stage := args[0], args[1]
+	source := getSource()
 
+	outputBuffer := bufio.NewWriter(out)
+	emit := stream.Emitter(outputBuffer)
+
+	var err error
+
+	switch {
+	case mode == "map":
+		err = stream.Rows(in, func(f []string) {
+			mapper(stage, source, f, emit)
+		})
+	case mode == "reduce" && stage == "select":
+		err = stream.Rows(in, func(f []string) {
+			emit(f...)
+		})
+	case mode == "reduce":
+		err = stream.Groups(in, func(key string, rows [][]string) {
+			reducer(stage, key, rows, emit)
+		})
+	}
+
+	return errors.Join(err, outputBuffer.Flush())
+}
+
+func getSource() string {
 	source := os.Getenv("mapreduce_map_input_file")
 
 	if strings.Contains(source, "customers") {
@@ -153,22 +177,5 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 		source = "products"
 	}
 
-	outputBuffer := bufio.NewWriter(out)
-	emit := stream.Emitter(outputBuffer)
-	var err error
-	if mode == "map" {
-		err = stream.Rows(in, func(f []string) {
-			mapper(stage, source, f, emit)
-		})
-	} else if mode == "reduce" && stage == "select" {
-		err = stream.Rows(in, func(f []string) {
-			emit(f...)
-		})
-	} else if mode == "reduce" {
-		err = stream.Groups(in, func(key string, rows [][]string) {
-			reducer(stage, key, rows, emit)
-		})
-	}
-
-	return errors.Join(err, outputBuffer.Flush())
+	return source
 }
