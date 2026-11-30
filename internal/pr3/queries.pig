@@ -10,19 +10,19 @@ g2 = GROUP purchases BY customer_id;
 q2 = FOREACH g2 GENERATE group AS customer_id, COUNT(purchases) AS purchase_count, SUM(purchases.quantity) AS units;
 STORE q2 INTO '/pr3/pig/q2' USING PigStorage('\t');
 
-customer_join = JOIN customers BY customer_id, purchases BY customer_id;
+customer_join = JOIN purchases BY customer_id, customers BY customer_id USING 'replicated';
 q3 = FOREACH customer_join GENERATE purchases::purchase_id AS purchase_id, customers::customer_id AS customer_id,
      customers::customer_name AS customer_name, customers::city AS city, purchases::product_id AS product_id, purchases::quantity AS quantity;
 STORE q3 INTO '/pr3/pig/q3' USING PigStorage('\t');
 
-product_join = JOIN products BY product_id, purchases BY product_id;
+product_join = JOIN purchases BY product_id, products BY product_id USING 'replicated';
 amounts4 = FOREACH product_join GENERATE products::category AS category, purchases::quantity AS quantity,
            (purchases::quantity * products::price_kopecks) AS amount;
 g4 = GROUP amounts4 BY category;
 q4 = FOREACH g4 GENERATE group AS category, SUM(amounts4.quantity) AS units, SUM(amounts4.amount) AS revenue_kopecks;
 STORE q4 INTO '/pr3/pig/q4' USING PigStorage('\t');
 
-city_product_join = JOIN q3 BY product_id, products BY product_id;
+city_product_join = JOIN q3 BY product_id, products BY product_id USING 'replicated';
 amounts5 = FOREACH city_product_join GENERATE q3::city AS city, products::category AS category,
            q3::quantity AS quantity, (q3::quantity * products::price_kopecks) AS amount;
 g5 = GROUP amounts5 BY (city, category);

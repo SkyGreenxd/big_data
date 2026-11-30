@@ -21,12 +21,13 @@ inside:
 	@set -e; for engine in mr hive pig; do for q in q1 q2 q3 q4 q5; do hdfs dfs -cat "/pr3/$$engine/$$q/*" | sort > result/$$engine-$$q.tsv; done; done; for q in q1 q2 q3 q4 q5; do diff result/mr-$$q.tsv result/hive-$$q.tsv; diff result/mr-$$q.tsv result/pig-$$q.tsv; done
 	@echo 'Hive, Pig, MapReduce: all five results agree'
 
-STREAM = hadoop jar /opt/hadoop/share/hadoop/tools/lib/hadoop-streaming-*.jar -files /work/bin/pr3-linux\#pr3
+STREAM = hadoop jar /opt/hadoop/share/hadoop/tools/lib/hadoop-streaming-*.jar
+PR3 = /work/bin/pr3-linux\#pr3
+CUSTOMERS = /work/data/customers/data.tsv\#customers.tsv
+PRODUCTS = /work/data/products/data.tsv\#products.tsv
 mr:
-	$(STREAM) -input /pr3/input/products -output /pr3/mr/q1 -mapper 'pr3 map select' -reducer 'pr3 reduce select'
-	$(STREAM) -input /pr3/input/purchases -output /pr3/mr/q2 -mapper 'pr3 map stats' -reducer 'pr3 reduce stats'
-	$(STREAM) -input /pr3/input/customers -input /pr3/input/purchases -output /pr3/mr/q3 -mapper 'pr3 map customers' -reducer 'pr3 reduce customers'
-	$(STREAM) -input /pr3/input/products -input /pr3/input/purchases -output /pr3/mr/product-details -mapper 'pr3 map products' -reducer 'pr3 reduce products'
-	$(STREAM) -input /pr3/mr/product-details -output /pr3/mr/q4 -mapper 'pr3 map category' -reducer 'pr3 reduce category'
-	$(STREAM) -input /pr3/input/products -input /pr3/mr/q3 -output /pr3/mr/city-details -mapper 'pr3 map city' -reducer 'pr3 reduce city'
-	$(STREAM) -input /pr3/mr/city-details -output /pr3/mr/q5 -mapper 'pr3 map city-category' -reducer 'pr3 reduce city-category'
+	$(STREAM) -files $(PR3) -input /pr3/input/products -output /pr3/mr/q1 -mapper 'pr3 map select' -reducer 'pr3 reduce select'
+	$(STREAM) -files $(PR3) -input /pr3/input/purchases -output /pr3/mr/q2 -mapper 'pr3 map stats' -reducer 'pr3 reduce stats'
+	$(STREAM) -files $(PR3),$(CUSTOMERS) -input /pr3/input/purchases -output /pr3/mr/q3 -mapper 'pr3 map customers' -reducer NONE
+	$(STREAM) -files $(PR3),$(PRODUCTS) -input /pr3/input/purchases -output /pr3/mr/q4 -mapper 'pr3 map products' -reducer 'pr3 reduce products'
+	$(STREAM) -files $(PR3),$(PRODUCTS) -input /pr3/mr/q3 -output /pr3/mr/q5 -mapper 'pr3 map city' -reducer 'pr3 reduce city'
