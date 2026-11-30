@@ -90,7 +90,9 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 
 	var err error
 	if mode == "reduce" && (stage == "authority" || stage == "hub") {
-		err = stream.Groups(in, func(key string, rows [][]string) { reduceScores(stage, key, rows, emit) })
+		err = stream.Groups(in, func(key string, rows [][]string) {
+			reduceScores(stage, key, rows, emit)
+		})
 	} else {
 		var sumA, sumH float64
 
