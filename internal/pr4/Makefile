@@ -10,15 +10,13 @@ run: build
 	docker compose -f ../pr1/docker-compose.yaml stop
 	$(COMPOSE) up -d --wait --wait-timeout 180
 	$(HDFS) -rm -r -f /pr4
-	$(HDFS) -mkdir -p /pr4
-	$(HDFS) -put - /pr4/current < graph.tsv
+	$(COMPOSE) exec -T resourcemanager /work/bin/pr4-linux upload < graph.tsv
 	@set -e; i=0; while [ $$i -lt $(ITERATIONS) ]; do \
 	  $(STREAM) -files /work/bin/pr4-linux -input /pr4/current -output /pr4/authority -mapper 'pr4-linux map authority' -reducer 'pr4-linux reduce authority'; \
 	  $(STREAM) -files /work/bin/pr4-linux -input /pr4/authority -output /pr4/hub -mapper 'pr4-linux map hub' -reducer 'pr4-linux reduce hub'; \
 	  $(HDFS) -rm -r /pr4/current /pr4/authority; \
-	  $(STREAM) -files /work/bin/pr4-linux -input /pr4/hub -output /pr4/norm -mapper 'pr4-linux map norm' -reducer 'pr4-linux reduce norm'; \
-	  $(HDFS) -cat '/pr4/norm/part-*' > ../../bin/norms.tsv; \
-	  $(STREAM) -files /work/bin/pr4-linux,/work/bin/norms.tsv -input /pr4/hub -output /pr4/current -mapper 'pr4-linux map normalize' -reducer 'pr4-linux reduce normalize'; \
+	  $(STREAM) -D mapreduce.job.reduces=1 -files /work/bin/pr4-linux -input /pr4/hub -output /pr4/norm -mapper 'pr4-linux map norm' -reducer 'pr4-linux reduce norm'; \
+	  $(STREAM) -files /work/bin/pr4-linux -input /pr4/hub -output /pr4/current -mapper 'pr4-linux map normalize' -reducer 'pr4-linux reduce normalize'; \
 	  $(HDFS) -rm -r /pr4/hub /pr4/norm; \
 	  i=$$((i+1)); \
 	done

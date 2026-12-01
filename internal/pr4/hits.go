@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"math"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,15 +73,12 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 
 	var normA, normH float64
 
-	// Hadoop distributes the two global norms in a local file for each normalize mapper.
 	if stage == "normalize" && mode == "map" {
-		data, err := os.ReadFile("norms.tsv")
+		var err error
+		normA, normH, err = readNorms()
 		if err != nil {
 			return err
 		}
-
-		f := strings.Fields(string(data))
-		normA, normH = num(f[1]), num(f[2])
 	}
 
 	w := bufio.NewWriter(out)

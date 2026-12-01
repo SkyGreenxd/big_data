@@ -1,7 +1,0 @@
-2026-11-22
-After moving to cmd/pr4 + internal/pr4 and sharing pkg/stream:
-make pr4 ITERATIONS=1: exit 0
-Runtime: Hadoop 3.4.3, YARN, 4 MapReduce jobs
-Scores agree with independent HITS calculation (absolute tolerance 1e-12).
-Outgoing adjacency restored; isolated vertex E preserved.
-Local pipeline: 3 iterations with and without normalization agree with independent calculation.
