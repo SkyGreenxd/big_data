@@ -64,60 +64,74 @@ func reduceScores(stage, id string, rows [][]string, emit func(...string)) {
 	emit(id, value(authority), value(hub), strings.Join(neighbors, " "))
 }
 
-func Run(args []string, in io.Reader, out io.Writer) error {
-	mode, stage := args[0], args[1]
-
-	var normA, normH float64
-
-	if stage == "normalize" && mode == "map" {
-		var err error
-		normA, normH, err = readNorms()
+func runMapper(stage string, in io.Reader, emit func(...string)) error {
+	switch stage {
+	case "authority", "hub":
+		return stream.Rows(in, func(fields []string) {
+			mapScores(stage, fields, emit)
+		})
+	case "norm":
+		return stream.Rows(in, func(fields []string) {
+			authority := num(fields[1])
+			hub := num(fields[2])
+			emit("norm", value(authority*authority), value(hub*hub))
+		})
+	case "normalize":
+		normA, normH, err := readNorms()
 		if err != nil {
 			return err
 		}
+
+		return stream.Rows(in, func(fields []string) {
+			authority := num(fields[1])
+			hub := num(fields[2])
+			if normA != 0 {
+				authority /= normA
+			}
+			if normH != 0 {
+				hub /= normH
+			}
+			emit(fields[0], value(authority), value(hub), fields[3])
+		})
 	}
 
+	return nil
+}
+
+func runReducer(stage string, in io.Reader, emit func(...string)) error {
+	switch stage {
+	case "authority", "hub":
+		return stream.Groups(in, func(key string, rows [][]string) {
+			reduceScores(stage, key, rows, emit)
+		})
+	case "norm":
+		var sumA, sumH float64
+		err := stream.Rows(in, func(fields []string) {
+			sumA += num(fields[1])
+			sumH += num(fields[2])
+		})
+		emit("norm", value(math.Sqrt(sumA)), value(math.Sqrt(sumH)))
+		return err
+	case "normalize":
+		return stream.Rows(in, func(fields []string) {
+			emit(fields...)
+		})
+	}
+
+	return nil
+}
+
+func Run(args []string, in io.Reader, out io.Writer) error {
+	mode, stage := args[0], args[1]
 	w := bufio.NewWriter(out)
 	emit := stream.Emitter(w)
 
 	var err error
-	if mode == "reduce" && (stage == "authority" || stage == "hub") {
-		err = stream.Groups(in, func(key string, rows [][]string) {
-			reduceScores(stage, key, rows, emit)
-		})
-	} else {
-		var sumA, sumH float64
-
-		err = stream.Rows(in, func(f []string) {
-			if mode == "map" {
-				switch stage {
-				case "authority", "hub":
-					mapScores(stage, f, emit)
-				case "norm":
-					emit("norm", value(num(f[1])*num(f[1])), value(num(f[2])*num(f[2])))
-				case "normalize":
-					a, h := num(f[1]), num(f[2])
-					if normA != 0 {
-						a /= normA
-					}
-
-					if normH != 0 {
-						h /= normH
-					}
-
-					emit(f[0], value(a), value(h), f[3])
-				}
-			} else if stage == "norm" {
-				sumA += num(f[1])
-				sumH += num(f[2])
-			} else {
-				emit(f...)
-			}
-		})
-
-		if mode == "reduce" && stage == "norm" {
-			emit("norm", value(math.Sqrt(sumA)), value(math.Sqrt(sumH)))
-		}
+	switch mode {
+	case "map":
+		err = runMapper(stage, in, emit)
+	case "reduce":
+		err = runReducer(stage, in, emit)
 	}
 
 	return errors.Join(err, w.Flush())

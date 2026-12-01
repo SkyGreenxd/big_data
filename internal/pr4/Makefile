@@ -21,4 +21,5 @@ run: build
 	  i=$$((i+1)); \
 	done
 	$(HDFS) -cat '/pr4/current/part-*' > result.tsv
+	LC_ALL=C awk -F '\t' '{ printf "%s\t%.3f\t%.3f\t%s\n", $$1, $$2, $$3, $$4 }' result.tsv > result.tsv.tmp && mv result.tsv.tmp result.tsv
 	cat result.tsv
