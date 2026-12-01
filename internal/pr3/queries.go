@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
@@ -22,7 +21,12 @@ func text(n int64) string { return strconv.FormatInt(n, 10) }
 type replicatedJoin map[string][][]string
 
 func initializeReplicatedJoin(path string) (replicatedJoin, error) {
-	file, err := os.Open(path)
+	fs, err := newHDFSClient()
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := fs.OpenReader(path)
 	if err != nil {
 		return nil, err
 	}
@@ -112,9 +116,9 @@ func Run(args []string, in io.Reader, out io.Writer) error {
 
 		switch stage {
 		case "customers":
-			join, err = initializeReplicatedJoin("customers.tsv")
+			join, err = initializeReplicatedJoin(hdfsInputDir + "/customers/data.tsv")
 		case "products", "city":
-			join, err = initializeReplicatedJoin("products.tsv")
+			join, err = initializeReplicatedJoin(hdfsInputDir + "/products/data.tsv")
 		}
 		if err != nil {
 			return err

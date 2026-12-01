@@ -12,8 +12,7 @@ inside:
 	hdfs datanode > /tmp/pr3/datanode.log 2>&1 &
 	sleep 5
 	hdfs dfsadmin -safemode wait
-	hdfs dfs -mkdir -p /pr3/input
-	hdfs dfs -put data/* /pr3/input/
+	/work/bin/pr3-linux upload
 	$(MAKE) mr
 	cd /tmp/pr3 && schematool -dbType derby -initSchema
 	cd /tmp/pr3 && hive -f /work/queries.hql
@@ -23,11 +22,9 @@ inside:
 
 STREAM = hadoop jar /opt/hadoop/share/hadoop/tools/lib/hadoop-streaming-*.jar
 PR3 = /work/bin/pr3-linux\#pr3
-CUSTOMERS = /work/data/customers/data.tsv\#customers.tsv
-PRODUCTS = /work/data/products/data.tsv\#products.tsv
 mr:
 	$(STREAM) -files $(PR3) -input /pr3/input/products -output /pr3/mr/q1 -mapper 'pr3 map select' -reducer 'pr3 reduce select'
 	$(STREAM) -files $(PR3) -input /pr3/input/purchases -output /pr3/mr/q2 -mapper 'pr3 map stats' -reducer 'pr3 reduce stats'
-	$(STREAM) -files $(PR3),$(CUSTOMERS) -input /pr3/input/purchases -output /pr3/mr/q3 -mapper 'pr3 map customers' -reducer NONE
-	$(STREAM) -files $(PR3),$(PRODUCTS) -input /pr3/input/purchases -output /pr3/mr/q4 -mapper 'pr3 map products' -reducer 'pr3 reduce products'
-	$(STREAM) -files $(PR3),$(PRODUCTS) -input /pr3/mr/q3 -output /pr3/mr/q5 -mapper 'pr3 map city' -reducer 'pr3 reduce city'
+	$(STREAM) -files $(PR3) -input /pr3/input/purchases -output /pr3/mr/q3 -mapper 'pr3 map customers' -reducer NONE
+	$(STREAM) -files $(PR3) -input /pr3/input/purchases -output /pr3/mr/q4 -mapper 'pr3 map products' -reducer 'pr3 reduce products'
+	$(STREAM) -files $(PR3) -input /pr3/mr/q3 -output /pr3/mr/q5 -mapper 'pr3 map city' -reducer 'pr3 reduce city'

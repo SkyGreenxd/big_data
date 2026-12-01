@@ -25,6 +25,7 @@ RUN printf '%s\n' \
 RUN printf '%s\n' \
     '<configuration>' \
     '  <property><name>dfs.replication</name><value>1</value></property>' \
+    '  <property><name>dfs.webhdfs.enabled</name><value>true</value></property>' \
     '  <property><name>dfs.namenode.name.dir</name><value>file:///data/name</value></property>' \
     '  <property><name>dfs.datanode.data.dir</name><value>file:///data/data</value></property>' \
     '  <property><name>dfs.namenode.http-address</name><value>127.0.0.1:50070</value></property>' \
