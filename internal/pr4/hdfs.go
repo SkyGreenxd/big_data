@@ -3,7 +3,9 @@ package pr4
 import (
 	"fmt"
 	"io"
+	"strings"
 
+	"github.com/SkyGreenxd/bigdata/pkg/stream"
 	"github.com/SkyGreenxd/bigdata/pkg/webhdfs"
 )
 
@@ -23,21 +25,55 @@ func Upload(graph io.Reader) error {
 	return fs.Create("/pr4/current", graph)
 }
 
-func readNorms() (authority, hub float64, err error) {
+func readAuthorityNorm() (float64, error) {
 	fs, err := newHDFSClient()
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
-	file, err := fs.OpenReader("/pr4/norm/part-00000")
+	file, err := fs.OpenReader("/pr4/authority-norm/part-00000")
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	defer file.Close()
 
 	var key string
-	if _, err := fmt.Fscan(file, &key, &authority, &hub); err != nil {
-		return 0, 0, fmt.Errorf("read HITS norms: %w", err)
+	var norm float64
+	if _, err := fmt.Fscan(file, &key, &norm); err != nil {
+		return 0, fmt.Errorf("read authority norm: %w", err)
 	}
 
-	return authority, hub, nil
+	return norm, nil
+}
+
+func writeNormalizedHubs(norm float64, emit func(...string)) error {
+	fs, err := newHDFSClient()
+	if err != nil {
+		return err
+	}
+
+	const dir = "/pr4/hub"
+	files, err := fs.List(dir)
+	if err != nil {
+		return err
+	}
+
+	for _, status := range files {
+		if status.Type != "FILE" || !strings.HasPrefix(status.PathSuffix, "part-") {
+			continue
+		}
+		file, err := fs.OpenReader(dir + "/" + status.PathSuffix)
+		if err != nil {
+			return err
+		}
+		readErr := stream.Rows(file, func(fields []string) {
+			fields[2] = value(normalizeScore(num(fields[2]), norm))
+			emit(fields...)
+		})
+		_ = file.Close()
+		if readErr != nil {
+			return readErr
+		}
+	}
+
+	return nil
 }

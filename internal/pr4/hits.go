@@ -64,34 +64,37 @@ func reduceScores(stage, id string, rows [][]string, emit func(...string)) {
 	emit(id, value(authority), value(hub), strings.Join(neighbors, " "))
 }
 
+func normalizeScore(score, norm float64) float64 {
+	if norm == 0 {
+		return score
+	}
+	return score / norm
+}
+
 func runMapper(stage string, in io.Reader, emit func(...string)) error {
 	switch stage {
-	case "authority", "hub":
+	case "authority":
 		return stream.Rows(in, func(fields []string) {
 			mapScores(stage, fields, emit)
 		})
-	case "norm":
-		return stream.Rows(in, func(fields []string) {
-			authority := num(fields[1])
-			hub := num(fields[2])
-			emit("norm", value(authority*authority), value(hub*hub))
-		})
-	case "normalize":
-		normA, normH, err := readNorms()
+	case "hub":
+		norm, err := readAuthorityNorm()
 		if err != nil {
 			return err
 		}
 
 		return stream.Rows(in, func(fields []string) {
-			authority := num(fields[1])
-			hub := num(fields[2])
-			if normA != 0 {
-				authority /= normA
-			}
-			if normH != 0 {
-				hub /= normH
-			}
-			emit(fields[0], value(authority), value(hub), fields[3])
+			fields[1] = value(normalizeScore(num(fields[1]), norm))
+			mapScores(stage, fields, emit)
+		})
+	case "norm-authority", "normalize-hub":
+		scoreColumn := 1
+		if stage == "normalize-hub" {
+			scoreColumn = 2
+		}
+		return stream.Rows(in, func(fields []string) {
+			score := num(fields[scoreColumn])
+			emit("norm", value(score*score))
 		})
 	}
 
@@ -104,18 +107,20 @@ func runReducer(stage string, in io.Reader, emit func(...string)) error {
 		return stream.Groups(in, func(key string, rows [][]string) {
 			reduceScores(stage, key, rows, emit)
 		})
-	case "norm":
-		var sumA, sumH float64
+	case "norm-authority", "normalize-hub":
+		var sum float64
 		err := stream.Rows(in, func(fields []string) {
-			sumA += num(fields[1])
-			sumH += num(fields[2])
+			sum += num(fields[1])
 		})
-		emit("norm", value(math.Sqrt(sumA)), value(math.Sqrt(sumH)))
-		return err
-	case "normalize":
-		return stream.Rows(in, func(fields []string) {
-			emit(fields...)
-		})
+		if err != nil {
+			return err
+		}
+
+		norm := math.Sqrt(sum)
+		if stage == "normalize-hub" {
+			return writeNormalizedHubs(norm, emit)
+		}
+		emit("norm", value(norm))
 	}
 
 	return nil
